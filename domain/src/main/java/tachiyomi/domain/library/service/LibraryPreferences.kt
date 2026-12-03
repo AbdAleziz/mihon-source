@@ -199,6 +199,11 @@ class LibraryPreferences(
         "pref_hide_missing_chapter_indicators",
         false,
     )
+
+    val hideDuplicateChapters: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_hide_duplicate_chapters",
+        true,
+    )
     // endregion
 
     // region Swipe Actions

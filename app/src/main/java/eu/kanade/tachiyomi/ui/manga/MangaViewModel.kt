@@ -49,6 +49,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
+import eu.kanade.tachiyomi.util.chapter.removeDuplicateItems
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
@@ -206,6 +207,8 @@ class MangaViewModel(
 
     private val hideMissingChapters = libraryPreferences.hideMissingChapters.get()
 
+    private val hideDuplicateChapters = libraryPreferences.hideDuplicateChapters.get()
+
     private var hasPromptedToAddBefore = false
 
     private val defaultChapterFlagsJob = viewModelScope.launch {
@@ -290,6 +293,7 @@ class MangaViewModel(
             isRefreshingData = isRefreshingData,
             dialog = dialog,
             hideMissingChapters = hideMissingChapters,
+            hideDuplicateChapters = hideDuplicateChapters,
             downloadedOnly = downloadedOnly,
         )
     }
@@ -661,7 +665,11 @@ class MangaViewModel(
      */
     fun getNextUnreadChapter(): Chapter? {
         val successState = successState ?: return null
-        return successState.chapters.getNextUnread(successState.manga, successState.downloadedOnly)
+        return successState.chapters.getNextUnread(
+            manga = successState.manga,
+            downloadedOnly = successState.downloadedOnly,
+            hideDuplicates = successState.hideDuplicateChapters,
+        )
     }
 
     private fun getUnreadChapters(): List<Chapter> {
@@ -1120,6 +1128,7 @@ class MangaViewModel(
             val isRefreshingData: Boolean = false,
             val dialog: Dialog? = null,
             val hideMissingChapters: Boolean = false,
+            val hideDuplicateChapters: Boolean = false,
             val downloadedOnly: Boolean = false,
         ) : State {
             val processedChapters by lazy {
@@ -1194,7 +1203,8 @@ class MangaViewModel(
                 val downloadedFilter = manga.downloadedFilter(downloadedOnly)
                 val bookmarkedFilter = manga.bookmarkedFilter
                 val chapterSort = getChapterSort(manga)
-                return asSequence()
+                return (if (hideDuplicateChapters) removeDuplicateItems() else this)
+                    .asSequence()
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
                     .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import tachiyomi.domain.history.interactor.GetReadDates
 import tachiyomi.domain.history.interactor.GetTotalReadDuration
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -30,6 +31,8 @@ import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.source.local.isLocal
+import java.util.TimeZone
+import kotlin.time.Instant
 
 @Inject
 @ViewModelKey
@@ -38,6 +41,7 @@ class StatsViewModel(
     private val downloadManager: DownloadManager,
     private val getLibraryManga: GetLibraryManga,
     private val getTotalReadDuration: GetTotalReadDuration,
+    private val getReadDates: GetReadDates,
     private val getTracksPerManga: GetTracksPerManga,
     private val preferences: LibraryPreferences,
     private val trackerManager: TrackerManager,
@@ -79,6 +83,8 @@ class StatsViewModel(
                 downloadCount = downloadManager.getDownloadCount(),
             )
 
+            val activityStatData = getActivity(getReadDates.await())
+
             val trackersStatData = StatsData.Trackers(
                 trackedTitleCount = mangaTrackMap.count { it.value.isNotEmpty() },
                 meanScore = meanScore,
@@ -90,10 +96,45 @@ class StatsViewModel(
                     overview = overviewStatData,
                     titles = titlesStatData,
                     chapters = chaptersStatData,
+                    activity = activityStatData,
                     trackers = trackersStatData,
                 )
             }
         }
+    }
+
+    private fun getActivity(readDates: List<Instant>): StatsData.Activity {
+        val timeZone = TimeZone.getDefault()
+        fun dayOf(epochMillis: Long): Long =
+            Math.floorDiv(epochMillis + timeZone.getOffset(epochMillis), MILLIS_PER_DAY)
+
+        val readDays = readDates.mapTo(HashSet()) { dayOf(it.toEpochMilliseconds()) }
+        val today = dayOf(System.currentTimeMillis())
+
+        val chaptersLast7Days = readDates.count { dayOf(it.toEpochMilliseconds()) > today - 7 }
+
+        // A streak is still alive if the last read was yesterday
+        var cursor = if (today in readDays) today else today - 1
+        var currentStreak = 0
+        while (cursor in readDays) {
+            currentStreak++
+            cursor--
+        }
+
+        var bestStreak = 0
+        var run = 0
+        var previousDay: Long? = null
+        for (day in readDays.sorted()) {
+            run = if (previousDay != null && day == previousDay + 1) run + 1 else 1
+            if (run > bestStreak) bestStreak = run
+            previousDay = day
+        }
+
+        return StatsData.Activity(
+            chaptersLast7Days = chaptersLast7Days,
+            currentStreakDays = currentStreak,
+            bestStreakDays = bestStreak,
+        )
     }
 
     private fun getGlobalUpdateItemCount(libraryManga: List<LibraryManga>): Int {
@@ -150,3 +191,5 @@ class StatsViewModel(
         return service.get10PointScore(track)
     }
 }
+
+private const val MILLIS_PER_DAY = 86_400_000L

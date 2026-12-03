@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import mihon.icons.materialsymbols.roundedfilled.Visibility
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.BadgeGroup
 import tachiyomi.presentation.core.i18n.stringResource
@@ -76,6 +77,7 @@ fun MangaCompactGridItem(
     isSelected: Boolean = false,
     title: String? = null,
     onClickContinueReading: (() -> Unit)? = null,
+    onClickMarkSeen: (() -> Unit)? = null,
     coverAlpha: Float = 1f,
     coverBadgeStart: @Composable (RowScope.() -> Unit)? = null,
     coverBadgeEnd: @Composable (RowScope.() -> Unit)? = null,
@@ -109,6 +111,26 @@ fun MangaCompactGridItem(
                         onClick = onClickContinueReading,
                         modifier = Modifier
                             .padding(ContinueReadingButtonGridPadding)
+                            .align(Alignment.BottomEnd),
+                    )
+                }
+                if (onClickMarkSeen != null) {
+                    val small = title != null
+                    MarkSeenButton(
+                        size = if (small) ContinueReadingButtonSizeSmall else ContinueReadingButtonSizeLarge,
+                        iconSize = if (small) ContinueReadingButtonIconSizeSmall else ContinueReadingButtonIconSizeLarge,
+                        onClick = onClickMarkSeen,
+                        modifier = Modifier
+                            .padding(
+                                end = ContinueReadingButtonGridPadding,
+                                bottom = if (onClickContinueReading == null) {
+                                    ContinueReadingButtonGridPadding
+                                } else if (small) {
+                                    ContinueReadingButtonGridPadding * 2 + ContinueReadingButtonSizeSmall
+                                } else {
+                                    ContinueReadingButtonGridPadding * 2 + ContinueReadingButtonSizeLarge
+                                },
+                            )
                             .align(Alignment.BottomEnd),
                     )
                 }
@@ -185,6 +207,7 @@ fun MangaComfortableGridItem(
     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
     coverBadgeEnd: (@Composable RowScope.() -> Unit)? = null,
     onClickContinueReading: (() -> Unit)? = null,
+    onClickMarkSeen: (() -> Unit)? = null,
 ) {
     GridItemSelectable(
         isSelected = isSelected,
@@ -211,6 +234,23 @@ fun MangaComfortableGridItem(
                             onClick = onClickContinueReading,
                             modifier = Modifier
                                 .padding(ContinueReadingButtonGridPadding)
+                                .align(Alignment.BottomEnd),
+                        )
+                    }
+                    if (onClickMarkSeen != null) {
+                        MarkSeenButton(
+                            size = ContinueReadingButtonSizeLarge,
+                            iconSize = ContinueReadingButtonIconSizeLarge,
+                            onClick = onClickMarkSeen,
+                            modifier = Modifier
+                                .padding(
+                                    end = ContinueReadingButtonGridPadding,
+                                    bottom = if (onClickContinueReading == null) {
+                                        ContinueReadingButtonGridPadding
+                                    } else {
+                                        ContinueReadingButtonGridPadding * 2 + ContinueReadingButtonSizeLarge
+                                    },
+                                )
                                 .align(Alignment.BottomEnd),
                         )
                     }
@@ -338,6 +378,7 @@ fun MangaListItem(
     isSelected: Boolean = false,
     coverAlpha: Float = 1f,
     onClickContinueReading: (() -> Unit)? = null,
+    onClickMarkSeen: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -366,6 +407,14 @@ fun MangaListItem(
             style = MaterialTheme.typography.bodyMedium,
         )
         BadgeGroup(content = badge)
+        if (onClickMarkSeen != null) {
+            MarkSeenButton(
+                size = ContinueReadingButtonSizeSmall,
+                iconSize = ContinueReadingButtonIconSizeSmall,
+                onClick = onClickMarkSeen,
+                modifier = Modifier.padding(start = ContinueReadingButtonListSpacing),
+            )
+        }
         if (onClickContinueReading != null) {
             ContinueReadingButton(
                 size = ContinueReadingButtonSizeSmall,
@@ -397,6 +446,32 @@ private fun ContinueReadingButton(
             Icon(
                 imageVector = MaterialSymbols.RoundedFilled.PlayArrow,
                 contentDescription = stringResource(MR.strings.action_resume),
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MarkSeenButton(
+    size: Dp,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        FilledIconButton(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.small,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.9f),
+                contentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer),
+            ),
+            modifier = Modifier.size(size),
+        ) {
+            Icon(
+                imageVector = MaterialSymbols.RoundedFilled.Visibility,
+                contentDescription = stringResource(MR.strings.action_toggle_seen),
                 modifier = Modifier.size(iconSize),
             )
         }
