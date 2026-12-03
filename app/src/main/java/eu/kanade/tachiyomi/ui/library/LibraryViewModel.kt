@@ -541,6 +541,15 @@ class LibraryViewModel(
     }
 
     /**
+     * Marks every chapter of a single manga as read, used by the quick "seen" button on library items.
+     */
+    fun markSeen(manga: Manga) {
+        appScope.launch {
+            setReadStatus.await(manga = manga, read = true)
+        }
+    }
+
+    /**
      * Marks mangas' chapters read status.
      */
     fun markReadSelection(read: Boolean) {

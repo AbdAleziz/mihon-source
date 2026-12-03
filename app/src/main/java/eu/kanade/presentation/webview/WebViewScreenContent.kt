@@ -7,6 +7,7 @@ import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -45,10 +46,17 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.ui.webview.AdBlocker
+import eu.kanade.tachiyomi.ui.webview.WebViewViewModel
+import eu.kanade.tachiyomi.util.system.WebPageLink
+import eu.kanade.tachiyomi.util.system.cookieNames
 import eu.kanade.tachiyomi.util.system.getHtml
+import eu.kanade.tachiyomi.util.system.getLoginState
+import eu.kanade.tachiyomi.util.system.getPageEntries
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -60,6 +68,8 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import java.util.concurrent.atomic.AtomicReference
+import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
     var state by mutableStateOf(WebViewState(webContent))
@@ -81,6 +91,7 @@ fun WebViewScreenContent(
     onShare: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
     onClearCookies: (String) -> Unit,
+    onImportFavorites: (suspend (List<WebPageLink>, String?) -> WebViewViewModel.ImportResult)? = null,
     headers: Map<String, String> = emptyMap(),
     onUrlChange: (String) -> Unit = {},
 ) {
@@ -111,10 +122,98 @@ fun WebViewScreenContent(
 
     val headersHost = remember { url.toUri().host }
 
+    // Auto import: armed once the user goes from logged-out to logged-in on this site
+    var sawLoggedOut by remember { mutableStateOf(false) }
+    var cookiesAtLogout by remember { mutableStateOf(emptySet<String>()) }
+    var awaitingFavoritesPage by remember { mutableStateOf(false) }
+    var favoritesTargetPath by remember { mutableStateOf<String?>(null) }
+    var manualSyncPending by remember { mutableStateOf(false) }
+    var autoImportDone by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importedPages by remember { mutableStateOf(0) }
+    var totalAdded by remember { mutableStateOf(0) }
+    var totalSkipped by remember { mutableStateOf(0) }
+    val visitedPages = remember { mutableSetOf<String>() }
+    val pageHostRef = remember { AtomicReference(headersHost) }
+
+    fun toastMessage(webView: WebView, message: String) {
+        webView.context.toast(message, Toast.LENGTH_LONG)
+    }
+
+    fun finishImport(webView: WebView) {
+        importing = false
+        toastMessage(
+            webView,
+            webView.context.contextStringResource(MR.strings.import_favorites_result, totalAdded, totalSkipped),
+        )
+    }
+
+    fun startImport(webView: WebView) {
+        importing = true
+        importedPages = 0
+        totalAdded = 0
+        totalSkipped = 0
+        visitedPages.clear()
+        visitedPages.add(webView.url.orEmpty())
+    }
+
+    // Imports the entries of the page currently shown, then follows "next page" until there are none left
+    suspend fun importCurrentPage(webView: WebView) {
+        val import = onImportFavorites ?: return
+        val page = webView.getPageEntries()
+        val pageHost = webView.url?.toUri()?.host
+        val links = page.links.filter { AdBlocker.isSameSite(it.url.toUri().host, pageHost) }
+        if (links.isEmpty() && importedPages == 0) {
+            importing = false
+            toastMessage(webView, webView.context.contextStringResource(MR.strings.import_favorites_no_entries))
+            return
+        }
+        val result = import(links, pageHost)
+        if (!result.sourceFound) {
+            importing = false
+            toastMessage(webView, webView.context.contextStringResource(MR.strings.import_favorites_no_source))
+            return
+        }
+        totalAdded += result.added
+        totalSkipped += result.skipped
+        importedPages++
+        val next = page.nextUrl
+        if (next != null && importedPages < MAX_IMPORT_PAGES && visitedPages.add(next)) {
+            webView.loadUrl(next, headers)
+        } else {
+            finishImport(webView)
+        }
+    }
+
+    // Finds the favorites page from the current page's links, opens it with the saved login and imports it.
+    // Works whenever the site is already logged in, no login detection needed.
+    fun syncFavorites(webView: WebView) {
+        scope.launch {
+            val target = webView.getLoginState().favoritesUrl
+            if (target == null) {
+                toastMessage(
+                    webView,
+                    webView.context.contextStringResource(MR.strings.import_favorites_link_missing),
+                )
+                return@launch
+            }
+            favoritesTargetPath = target.toUri().path
+            if (webView.url?.toUri()?.path == favoritesTargetPath) {
+                startImport(webView)
+                importCurrentPage(webView)
+            } else {
+                manualSyncPending = true
+                webView.loadUrl(target, headers)
+            }
+        }
+    }
+
     val webClient = remember {
         object : AccompanistWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                pageHostRef.set(url?.toUri()?.host)
+                view.evaluateJavascript(AdBlocker.cosmeticScript, null)
                 url?.let {
                     currentUrl = it
                     onUrlChange(it)
@@ -123,9 +222,66 @@ fun WebViewScreenContent(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                view.evaluateJavascript(AdBlocker.cosmeticScript, null)
                 scope.launch {
                     val html = view.getHtml()
                     showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
+                }
+                if (onImportFavorites != null && AdBlocker.isSameSite(view.url?.toUri()?.host, headersHost)) {
+                    scope.launch {
+                        // Give script-rendered pages a moment to draw their lists
+                        delay(1000)
+                        if (importing) {
+                            importCurrentPage(view)
+                            return@launch
+                        }
+                        if (manualSyncPending) {
+                            if (view.url?.toUri()?.path == favoritesTargetPath) {
+                                manualSyncPending = false
+                                startImport(view)
+                                importCurrentPage(view)
+                            }
+                            return@launch
+                        }
+                        if (autoImportDone) return@launch
+
+                        val state = view.getLoginState()
+                        val names = cookieNames(view.url.orEmpty())
+                        // Remember the logged-out cookies once, and refresh them only while a login form is
+                        // visible. Overwriting them on every page without a logout link made the cookies from
+                        // a successful login look like the "logged-out" ones, so the login was never noticed.
+                        if (!state.loggedIn && (state.hasPasswordField || !sawLoggedOut)) {
+                            sawLoggedOut = true
+                            cookiesAtLogout = names
+                        }
+                        val justLoggedIn = sawLoggedOut &&
+                            (state.loggedIn || (!state.hasPasswordField && !cookiesAtLogout.containsAll(names)))
+                        when {
+                            !justLoggedIn -> Unit
+                            awaitingFavoritesPage -> {
+                                // Redirects after the login can fire this callback for other pages first
+                                if (view.url?.toUri()?.path != favoritesTargetPath) return@launch
+                                autoImportDone = true
+                                awaitingFavoritesPage = false
+                                startImport(view)
+                                importCurrentPage(view)
+                            }
+                            else -> {
+                                val favoritesUrl = state.favoritesUrl
+                                if (favoritesUrl != null) {
+                                    awaitingFavoritesPage = true
+                                    favoritesTargetPath = favoritesUrl.toUri().path
+                                    view.loadUrl(favoritesUrl, headers)
+                                } else {
+                                    autoImportDone = true
+                                    toastMessage(
+                                        view,
+                                        view.context.contextStringResource(MR.strings.import_favorites_not_found),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -138,6 +294,20 @@ fun WebViewScreenContent(
                 url?.let {
                     currentUrl = it
                     onUrlChange(it)
+                }
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest,
+            ): WebResourceResponse? {
+                val host = request.url.host
+                // Clicks made by the user are never blocked, only automatic redirects and subrequests
+                if (request.isForMainFrame && request.hasGesture()) return super.shouldInterceptRequest(view, request)
+                return if (AdBlocker.shouldBlock(view.context, request.url.toString(), host, pageHostRef.get())) {
+                    AdBlocker.blockedResponse()
+                } else {
+                    super.shouldInterceptRequest(view, request)
                 }
             }
 
@@ -255,7 +425,7 @@ fun WebViewScreenContent(
                         navigationIcon = MaterialSymbols.Rounded.Close,
                         actions = {
                             AppBarActions(
-                                listOf(
+                                listOfNotNull(
                                     AppBar.Action(
                                         title = stringResource(MR.strings.action_webview_back),
                                         icon = MaterialSymbols.AutoMirroredRounded.ArrowBack,
@@ -280,6 +450,19 @@ fun WebViewScreenContent(
                                         title = stringResource(MR.strings.action_webview_refresh),
                                         onClick = { navigator.reload() },
                                     ),
+                                    AppBar.OverflowAction(
+                                        title = stringResource(MR.strings.action_sync_favorites),
+                                        onClick = { currentWindow.webView?.let { syncFavorites(it) } },
+                                    ).takeIf { onImportFavorites != null },
+                                    AppBar.OverflowAction(
+                                        title = stringResource(MR.strings.action_import_favorites_from_page),
+                                        onClick = {
+                                            currentWindow.webView?.let {
+                                                startImport(it)
+                                                scope.launch { importCurrentPage(it) }
+                                            }
+                                        },
+                                    ).takeIf { onImportFavorites != null },
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_share),
                                         onClick = { onShare(currentUrl) },
@@ -392,3 +575,5 @@ fun WebViewScreenContent(
         }
     }
 }
+
+private const val MAX_IMPORT_PAGES = 30

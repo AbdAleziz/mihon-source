@@ -18,6 +18,7 @@ internal fun LibraryComfortableGrid(
     onClick: (LibraryManga) -> Unit,
     onLongClick: (LibraryManga) -> Unit,
     onClickContinueReading: ((LibraryManga) -> Unit)?,
+    onClickMarkSeen: ((LibraryManga) -> Unit)?,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
 ) {
@@ -57,6 +58,11 @@ internal fun LibraryComfortableGrid(
                 onClick = { onClick(libraryItem.libraryManga) },
                 onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
                     { onClickContinueReading(libraryItem.libraryManga) }
+                } else {
+                    null
+                },
+                onClickMarkSeen = if (onClickMarkSeen != null && libraryItem.unreadCount > 0) {
+                    { onClickMarkSeen(libraryItem.libraryManga) }
                 } else {
                     null
                 },

@@ -47,6 +47,9 @@ fun StatsScreenContent(
             ChapterStats(state.chapters)
         }
         item {
+            ActivityStats(state.activity)
+        }
+        item {
             TrackerStats(state.trackers)
         }
     }
@@ -125,6 +128,28 @@ private fun LazyItemScope.ChapterStats(
             StatsItem(
                 data.downloadCount.toString(),
                 stringResource(MR.strings.label_downloaded),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LazyItemScope.ActivityStats(
+    data: StatsData.Activity,
+) {
+    SectionCard(MR.strings.label_activity_section) {
+        Row {
+            StatsItem(
+                data.chaptersLast7Days.toString(),
+                stringResource(MR.strings.label_chapters_last_7_days),
+            )
+            StatsItem(
+                data.currentStreakDays.toString(),
+                stringResource(MR.strings.label_current_streak),
+            )
+            StatsItem(
+                data.bestStreakDays.toString(),
+                stringResource(MR.strings.label_best_streak),
             )
         }
     }
