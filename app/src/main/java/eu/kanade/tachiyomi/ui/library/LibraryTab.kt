@@ -175,6 +175,7 @@ fun LibraryTab() {
                         }
                         Unit
                     }.takeIf { state.showMangaContinueButton },
+                    onMarkSeenClicked = { navigator.push(MangaRoute(it.manga.id)) },
                     onToggleSelection = viewModel::toggleSelection,
                     onToggleRangeSelection = { category, manga ->
                         viewModel.toggleRangeSelection(category, manga)

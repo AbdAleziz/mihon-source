@@ -64,8 +64,25 @@ jobs:
           name: test-report-${{ github.sha }}
           path: app/build/reports/tests/testDebugUnitTest
 
+      - name: Decode signing keystore
+        run: echo "$SIGNING_KEY" | base64 -d > "${{ runner.temp }}/release.keystore"
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+
+      - name: Verify signing keystore
+        run: keytool -list -keystore "${{ runner.temp }}/release.keystore" -storepass "$storePassword" -alias "$keyAlias"
+        env:
+          storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyAlias: ${{ secrets.ALIAS }}
+
       - name: Build app
         run: ./gradlew assembleRelease -Pdist=ci
+        env:
+          MIHON_GITHUB_RELEASE: true
+          storeFile: ${{ runner.temp }}/release.keystore
+          storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyAlias: ${{ secrets.ALIAS }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
 
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

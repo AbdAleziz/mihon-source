@@ -60,6 +60,17 @@ Thank you to all the people who have contributed!
     <img src="https://contrib.rocks/image?repo=mihonapp/mihon" alt="Mihon app contributors" title="Mihon app contributors" width="800"/>
 </a>
 
+### Custom version contributors
+
+This version adds global search across all sources, hiding duplicate chapters, a per-chapter "seen" button,
+bulk mark-as-read (5 / 10 / 50 chapters) and reading activity stats.
+
+<a href="https://github.com/AbdAleziz">
+    <img src="https://images.weserv.nl/?url=avatars.githubusercontent.com/AbdAleziz&w=128&h=128&fit=cover&mask=circle" alt="AbdAleziz" title="AbdAleziz" width="64" height="64"/>
+</a>
+
+[AbdAleziz](https://github.com/AbdAleziz)
+
 ### Disclaimer
 
 The developer(s) of this application does not have any affiliation with the content providers available, and this application hosts zero content.

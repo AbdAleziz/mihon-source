@@ -10,6 +10,9 @@ import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import logcat.LogPriority
 import okhttp3.Headers
 import tachiyomi.core.common.util.system.logcat
@@ -197,4 +200,136 @@ private fun WebView.getDefaultUserAgentString(): String {
     settings.userAgentString = originalUA
 
     return defaultUserAgentString
+}
+
+data class WebPageLink(val url: String, val title: String)
+
+data class WebPageEntries(val links: List<WebPageLink>, val nextUrl: String?)
+
+private val ENTRIES_JS = """
+(function() {
+  var chap = /chapter|episode|[/]ch[-_]?\d|[/]read[/-]/i;
+  var skipPath = /[/](login|logout|register|signup|account|profile|user|settings|search|tag|genre|category|page|contact|about|privacy|terms|dmca|faq|bookmarks?|favou?rites?)([/]|${'$'})/i;
+  var seen = {}, out = [], here = location.href.split('#')[0];
+  function hasCover(a) {
+    if (a.querySelector('img, picture, [data-src], [data-bg]') || /url\(/.test(a.style.backgroundImage || '')) return true;
+    var els = a.querySelectorAll('*');
+    for (var i = 0; i < els.length; i++) {
+      if (/url\(/.test(els[i].style.backgroundImage || '')) return true;
+    }
+    return false;
+  }
+  function titleOf(a) {
+    var img = a.querySelector('img');
+    var t = (a.getAttribute('title') || (img && (img.alt || img.title)) || a.textContent || '');
+    return t.trim().replace(/\s+/g, ' ');
+  }
+  document.querySelectorAll('a[href]').forEach(function(a) {
+    var h = a.href;
+    if (!/^https?:/.test(h) || seen[h] || h.split('#')[0] === here || chap.test(h) || !hasCover(a)) return;
+    seen[h] = 1;
+    out.push({u: h, t: titleOf(a)});
+  });
+
+  // Fallback for sites whose cards have no cover inside the link: keep the links that share the most
+  // common first path segment (e.g. /manga/...), using their text as the title.
+  if (out.length === 0) {
+    var groups = {};
+    document.querySelectorAll('a[href]').forEach(function(a) {
+      var h = a.href;
+      if (!/^https?:/.test(h) || h.split('#')[0] === here || chap.test(h)) return;
+      if (a.closest('nav, header, footer, [role=navigation], .pagination, .breadcrumb')) return;
+      var u;
+      try { u = new URL(h); } catch (e) { return; }
+      if (u.host !== location.host || skipPath.test(u.pathname)) return;
+      var parts = u.pathname.split('/').filter(Boolean);
+      if (parts.length < 2) return;
+      var t = titleOf(a);
+      if (t.length < 2 || t.length > 150 || /^[0-9]+$/.test(t)) return;
+      var key = parts[0];
+      (groups[key] = groups[key] || {})[h] = t;
+    });
+    var best = null, bestCount = 0;
+    Object.keys(groups).forEach(function(k) {
+      var n = Object.keys(groups[k]).length;
+      if (n > bestCount) { best = k; bestCount = n; }
+    });
+    if (best && bestCount >= 2) {
+      Object.keys(groups[best]).forEach(function(h) { out.push({u: h, t: groups[best][h]}); });
+    }
+  }
+
+  var next = document.querySelector('a[rel=next]');
+  var all = document.querySelectorAll('a[href]');
+  for (var j = 0; j < all.length && !next; j++) {
+    if (/^(next|التالي|›|»|>)${'$'}/i.test(all[j].textContent.trim())) next = all[j];
+  }
+  return JSON.stringify({i: out, n: next ? next.href : null});
+})()
+""".trimIndent()
+
+/** Returns every linked entry card (anchor with a cover) on the current page, plus the "next page" link. */
+suspend fun WebView.getPageEntries(): WebPageEntries {
+    val raw = suspendCancellableCoroutine<String?> {
+        evaluateJavascript(ENTRIES_JS) { result -> it.resume(result) }
+    }
+    if (raw.isNullOrBlank() || raw == "null") return WebPageEntries(emptyList(), null)
+    return try {
+        val json = kotlinx.serialization.json.Json
+        val o = json.parseToJsonElement(json.decodeFromString<String>(raw)).jsonObject
+        WebPageEntries(
+            o.getValue("i").jsonArray.map {
+                val item = it.jsonObject
+                WebPageLink(item.getValue("u").jsonPrimitive.content, item.getValue("t").jsonPrimitive.content)
+            },
+            o["n"]?.jsonPrimitive?.content?.takeIf { it != "null" },
+        )
+    } catch (_: Exception) {
+        WebPageEntries(emptyList(), null)
+    }
+}
+
+data class WebLoginState(val loggedIn: Boolean, val hasPasswordField: Boolean, val favoritesUrl: String?)
+
+private val LOGIN_STATE_JS = """
+(function() {
+  var logged = false, best = null, bestScore = 0;
+  var pw = !!document.querySelector('input[type=password]');
+  document.querySelectorAll('a[href],button').forEach(function(e) {
+    var h = (e.getAttribute('href') || '').toLowerCase();
+    var t = (e.textContent || '').trim().toLowerCase();
+    if (/log-?out|sign-?out/.test(h) || /log ?out|sign ?out|تسجيل الخروج/.test(t)) logged = true;
+    if (e.tagName !== 'A' || t.length > 40) return;
+    var score = 0;
+    if (/bookmark|favou?rite|[/]fav/.test(h) || /bookmarks?|favou?rites?|المفضل/.test(t)) score = 3;
+    else if (/follow|subscri|reading-?list|my-?list|[/]library/.test(h) || /follow|المتابع|قائمتي|مكتبتي/.test(t)) score = 2;
+    if (score > bestScore) { bestScore = score; best = e.href; }
+  });
+  return JSON.stringify({l: logged, p: pw, f: best});
+})()
+""".trimIndent()
+
+/** Detects login hints (logout link, password field) and finds the most likely favorites/bookmarks link. */
+suspend fun WebView.getLoginState(): WebLoginState {
+    val raw = suspendCancellableCoroutine<String?> {
+        evaluateJavascript(LOGIN_STATE_JS) { result -> it.resume(result) }
+    }
+    if (raw.isNullOrBlank() || raw == "null") return WebLoginState(false, false, null)
+    return try {
+        val json = kotlinx.serialization.json.Json
+        val o = json.parseToJsonElement(json.decodeFromString<String>(raw)).jsonObject
+        WebLoginState(
+            o.getValue("l").jsonPrimitive.content.toBoolean(),
+            o.getValue("p").jsonPrimitive.content.toBoolean(),
+            o["f"]?.jsonPrimitive?.content?.takeIf { it != "null" },
+        )
+    } catch (_: Exception) {
+        WebLoginState(false, false, null)
+    }
+}
+
+/** Names of the cookies currently stored for [url]; used to notice that a login happened. */
+fun cookieNames(url: String): Set<String> {
+    val cookies = android.webkit.CookieManager.getInstance().getCookie(url) ?: return emptySet()
+    return cookies.split(";").map { it.substringBefore("=").trim() }.filter { it.isNotEmpty() }.toSet()
 }

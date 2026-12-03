@@ -22,4 +22,8 @@ data class LibraryManga(
         get() = bookmarkCount > 0
 
     val hasStarted = readCount > 0
+
+    /** Every available chapter is read; titles with unread, partly read or no chapters yet are not finished. */
+    val isFinished
+        get() = totalChapters > 0 && unreadCount == 0L
 }
