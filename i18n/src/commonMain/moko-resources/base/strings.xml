@@ -160,6 +160,13 @@
     <string name="action_webview_back">Back</string>
     <string name="action_webview_forward">Forward</string>
     <string name="action_webview_refresh">Refresh</string>
+    <string name="action_sync_favorites">Sync favorites from this site</string>
+    <string name="import_favorites_link_missing">Couldn't find a favorites link on this page. Open the site's home page while logged in and try again</string>
+    <string name="action_import_favorites_from_page">Add favorites on this page to library</string>
+    <string name="import_favorites_not_found">Logged in, but no favorites page was found. Open it yourself, then use the menu: Add favorites on this page to library</string>
+    <string name="import_favorites_no_entries">No entries were found on this page. Open the favorites list first</string>
+    <string name="import_favorites_no_source">No installed source matches this site, so favorites cannot be added. Install its extension first</string>
+    <string name="import_favorites_result">Added: %1$d, skipped (already in library / duplicate): %2$d</string>
     <string name="action_webview_close_tab">Close tab</string>
     <string name="action_start_downloading_now">Start downloading now</string>
     <string name="action_not_now">Not now</string>
@@ -326,6 +333,12 @@
     <string name="pref_mark_duplicate_read_chapter_read_new">After fetching new chapter</string>
 
     <string name="pref_hide_missing_chapter_indicators">Hide missing chapter indicators</string>
+    <string name="pref_hide_duplicate_chapters">Hide duplicate chapters</string>
+    <string name="pref_hide_duplicate_chapters_summary">Show only one entry per chapter number</string>
+    <string name="action_mark_next_as_read">Mark next chapters as read</string>
+    <string name="action_mark_next_n_as_read">Next %1$d chapters</string>
+    <string name="action_mark_all_unread_as_read">All unread chapters</string>
+    <string name="action_toggle_seen">Seen</string>
     <string name="pref_disallow_non_ascii_filenames">Disallow non-ASCII filenames</string>
     <string name="pref_disallow_non_ascii_filenames_details">Ensures compatibility with certain storage media that don't support Unicode. When this is enabled, you'll need to manually rename source and manga folders by replacing non-ASCII characters with their lowercase UTF-8 hexadecimal representations. Chapter files don't need to be renamed.</string>
     <string name="pref_enable_chapter_name_hash">Enable chapter name hash suffix</string>
@@ -941,6 +954,10 @@
     <string name="label_titles_in_global_update">In global update</string>
     <string name="label_total_chapters">Total</string>
     <string name="label_read_chapters">Read</string>
+    <string name="label_activity_section">Reading activity</string>
+    <string name="label_chapters_last_7_days">Last 7 days</string>
+    <string name="label_current_streak">Day streak</string>
+    <string name="label_best_streak">Best streak</string>
     <string name="label_tracker_section">Trackers</string>
     <string name="label_tracked_titles">Tracked entries</string>
     <string name="label_mean_score">Mean score</string>

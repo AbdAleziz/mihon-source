@@ -423,6 +423,9 @@ private fun MangaScreenSmallImpl(
                             chapterCount = chapters.size,
                             missingChapterCount = state.missingChapterCount,
                             onClick = onFilterClicked,
+                            onMarkNextAsRead = { count ->
+                                onMultiMarkAsReadClicked(state.nextUnreadChapters(count), true)
+                            },
                         )
                     }
 
@@ -437,6 +440,7 @@ private fun MangaScreenSmallImpl(
                         downloadProgressProvider = downloadProgressProvider,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
+                        onToggleRead = { chapter, read -> onMultiMarkAsReadClicked(listOf(chapter), read) },
                     )
                 }
             }
@@ -649,6 +653,9 @@ fun MangaScreenLargeImpl(
                                     chapterCount = chapters.size,
                                     missingChapterCount = state.missingChapterCount,
                                     onClick = onFilterButtonClicked,
+                                    onMarkNextAsRead = { count ->
+                                        onMultiMarkAsReadClicked(state.nextUnreadChapters(count), true)
+                                    },
                                 )
                             }
 
@@ -663,6 +670,7 @@ fun MangaScreenLargeImpl(
                                 downloadProgressProvider = downloadProgressProvider,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
+                                onToggleRead = { chapter, read -> onMultiMarkAsReadClicked(listOf(chapter), read) },
                             )
                         }
                     }
@@ -725,6 +733,7 @@ private fun LazyListScope.sharedChapterItems(
     downloadProgressProvider: (chapterId: Long) -> Int,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
+    onToggleRead: (Chapter, markAsRead: Boolean) -> Unit,
 ) {
     items(
         items = chapters,
@@ -787,6 +796,7 @@ private fun LazyListScope.sharedChapterItems(
                     } else {
                         null
                     },
+                    onToggleRead = { onToggleRead(item.chapter, !item.chapter.read) },
                     onChapterSwipe = {
                         onChapterSwipe(item, it)
                     },
@@ -807,4 +817,11 @@ private fun onChapterItemClick(
         isAnyChapterSelected -> onToggleSelection(true)
         else -> onChapterClicked(chapterItem.chapter)
     }
+}
+
+/** Unread chapters in reading order, limited to [count] (all of them when null). */
+private fun MangaViewModel.State.Success.nextUnreadChapters(count: Int?): List<Chapter> {
+    val inReadingOrder = if (manga.sortDescending()) processedChapters.asReversed() else processedChapters
+    val unread = inReadingOrder.filter { !it.chapter.read }.map { it.chapter }
+    return if (count == null) unread else unread.take(count)
 }

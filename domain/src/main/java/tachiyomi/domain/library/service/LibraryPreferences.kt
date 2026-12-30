@@ -52,10 +52,7 @@ class LibraryPreferences(
     val autoUpdateMangaRestrictions: Preference<Set<String>> = preferenceStore.getStringSet(
         "library_update_manga_restriction",
         setOf(
-            MANGA_HAS_UNREAD,
             MANGA_NON_COMPLETED,
-            MANGA_NON_READ,
-            MANGA_OUTSIDE_RELEASE_PERIOD,
         ),
     )
 
@@ -198,6 +195,11 @@ class LibraryPreferences(
     val hideMissingChapters: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_hide_missing_chapter_indicators",
         false,
+    )
+
+    val hideDuplicateChapters: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_hide_duplicate_chapters",
+        true,
     )
     // endregion
 

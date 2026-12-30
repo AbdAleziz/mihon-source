@@ -284,7 +284,7 @@ class ReaderViewModel(
         return chaptersForReader
             .sortedWith(getChapterSort(manga, sortDescending = false))
             .run {
-                if (readerPreferences.skipDupe.get()) {
+                if (readerPreferences.skipDupe.get() || libraryPreferences.hideDuplicateChapters.get()) {
                     removeDuplicates(selectedChapter)
                 } else {
                     this
@@ -581,7 +581,7 @@ class ReaderViewModel(
             if (!isNextChapterDownloaded) return@launch
 
             val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id).run {
-                if (readerPreferences.skipDupe.get()) {
+                if (readerPreferences.skipDupe.get() || libraryPreferences.hideDuplicateChapters.get()) {
                     removeDuplicates(nextChapter)
                 } else {
                     this

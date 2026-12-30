@@ -26,8 +26,13 @@ fun List<Chapter>.getNextUnread(
 /**
  * Gets next unread chapter with filters and sorting applied
  */
-fun List<ChapterList.Item>.getNextUnread(manga: Manga, downloadedOnly: Boolean): Chapter? {
-    return applyFilters(manga, downloadedOnly).let { chapters ->
+fun List<ChapterList.Item>.getNextUnread(
+    manga: Manga,
+    downloadedOnly: Boolean,
+    hideDuplicates: Boolean = false,
+): Chapter? {
+    val items = if (hideDuplicates) removeDuplicateItems() else this
+    return items.applyFilters(manga, downloadedOnly).let { chapters ->
         if (manga.sortDescending()) {
             chapters.findLast { !it.chapter.read }
         } else {

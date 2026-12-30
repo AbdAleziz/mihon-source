@@ -104,9 +104,10 @@ class ExtensionStoreService(
             } else {
                 val storeBaseUrl = store.indexUrl.removeSuffix("/repo.json")
                 val response = network.client.newCall(GET("$storeBaseUrl/index.min.json")).awaitSuccess()
-                response.body.source().use { source ->
+                response.body.source().decompressIfGzipped().use { source ->
                     json.decodeFromBufferedSource<List<NetworkLegacyExtension>>(source)
-                        .map { it.toAvailableExtension(store, storeBaseUrl) }
+                        // One malformed entry must not hide the whole store
+                        .mapNotNull { runCatching { it.toAvailableExtension(store, storeBaseUrl) }.getOrNull() }
                 }
             }
             Result.success(extensions)

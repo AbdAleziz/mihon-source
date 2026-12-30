@@ -64,6 +64,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -534,12 +535,12 @@ class Downloader(
         val digitCount = (download.pages?.size ?: 0).toString().length.coerceAtLeast(3)
         val filename = "%0${digitCount}d".format(Locale.ENGLISH, page.number)
 
-        // Try to find the image file
-        val imageFile = tmpDir.listFiles()?.firstOrNull {
-            isDownloadedPageImage(it.name ?: return@firstOrNull false, filename)
-        }
-
         try {
+            // Try to find the image file, throwing away a damaged one so it gets downloaded again
+            val imageFile = tmpDir.listFiles()
+                ?.firstOrNull { isDownloadedPageImage(it.name ?: return@firstOrNull false, filename) }
+                ?.takeIf { isImageIntact(it) || !it.delete() }
+
             // If the image is already downloaded, do nothing. Otherwise download from network
             val file = when {
                 imageFile != null -> imageFile
@@ -583,6 +584,11 @@ class Downloader(
                         // Otherwise, start from scratch and overwrite the file.
                         stream = file.openOutputStream(it.code == 206),
                     )
+                    // Delete a damaged file so the retry starts over instead of resuming it
+                    if (!isImageIntact(file)) {
+                        file.delete()
+                        throw IOException("Page ${page.number} is damaged")
+                    }
                     val extension = getImageExtension(it, file)
                     file.renameTo("$filename.$extension")
                 }
@@ -624,9 +630,26 @@ class Downloader(
             }
         } ?: return null
         chapterCache.removeImage(imageUrl)
+        if (!isImageIntact(tmpFile)) {
+            tmpFile.delete()
+            return null
+        }
         val extension = tmpFile.openInputStream().use { ImageUtil.findImageType(it) } ?: return tmpFile
         tmpFile.renameTo("$filename.${extension.extension}")
         return tmpFile
+    }
+
+    /**
+     * Returns false if the file isn't an image or is cut off.
+     */
+    private fun isImageIntact(file: UniFile): Boolean {
+        return try {
+            ImageUtil.findImageType { file.openInputStream() } != null &&
+                file.openInputStream().use { ImageIntegrity.isComplete(it.readBytes()) }
+        } catch (e: IOException) {
+            logcat(LogPriority.ERROR, e)
+            false
+        }
     }
 
     /**

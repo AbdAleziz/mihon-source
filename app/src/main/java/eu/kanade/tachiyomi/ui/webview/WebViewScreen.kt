@@ -51,5 +51,6 @@ fun WebViewScreen(
         onShare = { viewModel.shareWebpage(context, it) },
         onOpenInBrowser = { viewModel.openInBrowser(context, it) },
         onClearCookies = viewModel::clearCookies,
+        onImportFavorites = { links, pageHost -> viewModel.importFavorites(links, pageHost) },
     )
 }

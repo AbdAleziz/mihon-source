@@ -65,7 +65,8 @@ class ExtensionStoreRepositoryImpl(
             signingKey = "NO_SIGNING_KEY",
             contactWebsite = indexUrl,
             contactDiscord = null,
-            isLegacy = false,
+            // These are old style stores ending in /repo.json
+            isLegacy = true,
             extensionListUrl = null,
         )
     }
